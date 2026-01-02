@@ -41,6 +41,7 @@ User Question:
 # - it should run in `while` loop (since it is console chat)
 def run_console_chat():
     embeddings_client = DialEmbeddingsClient(deployment_name='text-embedding-3-small-1', api_key=API_KEY)
+    embeddings_client2 = DialEmbeddingsClient(deployment_name='text-embedding-005', api_key=API_KEY)
     chat_client = DialChatCompletionClient(deployment_name='gpt-4o', api_key=API_KEY)
     db_config = {
         'host': 'localhost',
@@ -54,7 +55,7 @@ def run_console_chat():
         file_name='task/embeddings/microwave_manual.txt',
         chunk_size=300,
         overlap=50,
-        dimensions=1536,
+        dimensions=384,
         truncate_table=False
     )
 
@@ -70,11 +71,12 @@ def run_console_chat():
             break
 
         context_list = text_processor.search(
+            embeddings_client2,
             search_mode=SearchMode.COSINE_DISTANCE,
             user_request=user_input,
             top_k=3,
             min_score_threshold=0.8,
-            dimensions=1536
+            dimensions=384
         )
         context = "\n".join(context_list)
 

@@ -76,8 +76,8 @@ class TextProcessor:
     #     hint 3: You need to extract `text` from `vectors` table
     #     hint 4: You need to filter distance in WHERE clause
     #     hint 5: To get top k use `limit`
-    def search(self, search_mode: SearchMode, user_request: str, top_k: int, min_score_threshold: float, dimensions: int) -> list[str]:
-        request_embedding_dict = self.embeddings_client.get_embeddings([user_request], dimensions)
+    def search(self, embeddings_client: DialEmbeddingsClient, search_mode: SearchMode, user_request: str, top_k: int, min_score_threshold: float, dimensions: int) -> list[str]:
+        request_embedding_dict = embeddings_client.get_embeddings([user_request], dimensions)
         request_embedding = request_embedding_dict.get(0)
 
         if not request_embedding:
