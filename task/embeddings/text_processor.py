@@ -38,8 +38,32 @@ class TextProcessor:
     #   - save (insert) embeddings and chunks to DB
     #       hint 1: embeddings should be saved as string list
     #       hint 2: embeddings string list should be casted to vector ({embeddings}::vector)
+    def process_text_file(self, file_name: str, chunk_size: int, overlap: int, dimensions: int, truncate_table: bool):
+        if truncate_table:
+            with self._get_connection() as conn:
+                with conn.cursor() as cursor:
+                    cursor.execute("TRUNCATE TABLE vectors;")
+                conn.commit()
+                print("Truncated 'vectors' table.")
 
+        with open(file_name, 'r', encoding='utf-8') as file:
+            content = file.read()
 
+        chunks = chunk_text(content, chunk_size, overlap)
+        embeddings_dict = self.embeddings_client.get_embeddings(chunks, dimensions)
+
+        with self._get_connection() as conn:
+            with conn.cursor() as cursor:
+                for index, chunk in enumerate(chunks):
+                    embedding = embeddings_dict.get(index)
+                    if embedding:
+                        cursor.execute(
+                            "INSERT INTO vectors (text, embedding) VALUES (%s, %s::vector);",
+                            (chunk, embedding)
+                        )
+            conn.commit()
+
+        print(f"Processed and stored {len(chunks)} chunks from '{file_name}'.")
 
 
     #TODO:
@@ -52,4 +76,32 @@ class TextProcessor:
     #     hint 3: You need to extract `text` from `vectors` table
     #     hint 4: You need to filter distance in WHERE clause
     #     hint 5: To get top k use `limit`
+    def search(self, search_mode: SearchMode, user_request: str, top_k: int, min_score_threshold: float, dimensions: int) -> list[str]:
+        request_embedding_dict = self.embeddings_client.get_embeddings([user_request], dimensions)
+        request_embedding = request_embedding_dict.get(0)
 
+        if not request_embedding:
+            return []
+
+        if search_mode == SearchMode.EUCLIDIAN_DISTANCE:
+            distance_operator = '<->'
+        else:
+            distance_operator = '<=>'
+
+        query = f"""
+            SELECT text, embedding {distance_operator} %s::vector AS distance
+            FROM vectors
+            WHERE embedding {distance_operator} %s::vector < %s
+            ORDER BY distance
+            LIMIT %s;
+        """
+
+        results = []
+        with self._get_connection() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute(query, (request_embedding, request_embedding, min_score_threshold, top_k))
+                rows = cursor.fetchall()
+                for row in rows:
+                    results.append(row['text'])
+
+        return results
